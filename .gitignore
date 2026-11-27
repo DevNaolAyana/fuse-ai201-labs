@@ -4,3 +4,7 @@ assignments/assignment-6-module-6/data/creditcard.csv
 assignments/assignment-6-module-6/mlruns/ 
 assignments/assignment-6-module-6/api/__pycache__/ 
 __pycache__/ 
+assignments/assignment-6-module-6/tests/__pycache__/ 
+.pytest_cache/ 
+.env 
+assignments/assignment-6-module-6/logs/ 
