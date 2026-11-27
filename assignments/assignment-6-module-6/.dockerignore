@@ -11,3 +11,6 @@ data/
 *.docx
 mlruns/
 mlflow.db
+.env
+logs/
+logs/predictions.db
