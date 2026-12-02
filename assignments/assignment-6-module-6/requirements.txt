@@ -13,3 +13,8 @@ fastapi
 uvicorn
 pydantic
 pydantic-settings==2.16.2
+scipy
+plotly
+requests
+pytest
+httpx
