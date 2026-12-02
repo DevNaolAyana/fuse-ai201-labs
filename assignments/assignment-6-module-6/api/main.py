@@ -23,14 +23,26 @@ app = FastAPI(
 init_db()
 
 # NEW: Load settings from environment variables
+BASE_DIR = Path(__file__).resolve().parent.parent
 settings = get_settings()
-MODEL_PATH = Path(settings.model_path)
-SCALER_PATH = Path(settings.scaler_path)
 
-# Fallback path if run from project root
-if not MODEL_PATH.exists():
-    MODEL_PATH = Path("models/fraud_detector_model.pkl")
-    SCALER_PATH = Path("models/feature_scaler.pkl")
+
+def _resolve_artifact_path(configured_path: str, default_relative: str) -> Path:
+    """Resolve artifact paths whether launched from assignment dir, repo root, or /app."""
+    candidate = Path(configured_path)
+    if candidate.is_absolute() or candidate.exists():
+        return candidate
+    base_candidate = BASE_DIR / candidate
+    if base_candidate.exists():
+        return base_candidate
+    fallback = Path(default_relative)
+    if fallback.exists():
+        return fallback
+    return BASE_DIR / fallback
+
+
+MODEL_PATH = _resolve_artifact_path(settings.model_path, "models/fraud_detector_model.pkl")
+SCALER_PATH = _resolve_artifact_path(settings.scaler_path, "models/feature_scaler.pkl")
 
 # Artifact storage in app state
 model = None
@@ -71,7 +83,7 @@ def startup_event():
 
 class TransactionInput(BaseModel):
     """Pydantic schema representing 30 transaction features."""
-    Time: float = Field(..., description="Seconds elapsed since the first transaction in the dataset")
+    Time: float = Field(..., ge=0, description="Seconds elapsed since the first transaction in the dataset")
     V1: float = Field(..., description="PCA Component 1")
     V2: float = Field(..., description="PCA Component 2")
     V3: float = Field(..., description="PCA Component 3")
@@ -100,7 +112,7 @@ class TransactionInput(BaseModel):
     V26: float = Field(..., description="PCA Component 26")
     V27: float = Field(..., description="PCA Component 27")
     V28: float = Field(..., description="PCA Component 28")
-    Amount: float = Field(..., description="Monetary transaction amount in USD")
+    Amount: float = Field(..., ge=0, description="Monetary transaction amount in USD")
 
     model_config = {
         "json_schema_extra": {
@@ -197,9 +209,8 @@ def predict(transaction: TransactionInput):
 
         # Step 3: Model inference
         prob = float(model.predict_proba(feature_df)[0][1])
-        prediction = int(model.predict(feature_df)[0])
 
-        decision = "Fraud" if (prediction == 1 or prob >= 0.5) else "Legitimate"
+        decision = "Fraud" if prob >= settings.threshold else "Legitimate"
 
         # NEW: Log the successful prediction
         latency_ms = (time.perf_counter() - start_time) * 1000
