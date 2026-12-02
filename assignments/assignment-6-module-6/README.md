@@ -17,7 +17,7 @@ Credit card fraud represents an acute challenge in digital financial systems. Mo
 - **Excessive False Alarms (False Positives):** Overwhelms fraud analysts with alert fatigue, drives up operational review costs, and creates friction for legitimate customers whose cards are unnecessarily flagged.
 
 ### Purpose of this System
-This project delivers an end-to-end machine learning system engineered for **real-time decision support**. The system generates calibrated fraud probability scores and recommended triage actions to prioritize transactions in investigator queues.
+This project delivers an end-to-end machine learning prototype engineered for **real-time decision support**. The system generates **uncalibrated model risk scores** (ranking scores in `[0, 1]`, not calibrated probabilities) and recommended triage actions to prioritize transactions in investigator queues.
 
 > [!IMPORTANT]
 > **Decision Support Boundary:** This system is explicitly designed to assist human fraud analysts. It is **not** authorized to unilaterally cancel cardholder accounts, deny credit, or freeze funds without human review.
@@ -27,12 +27,12 @@ This project delivers an end-to-end machine learning system engineered for **rea
 ## 2. Project Objectives & Architecture
 
 ### Key Objectives
-1. **Model Optimization:** Outperform a standard linear baseline by capturing complex non-linear feature interactions using **XGBoost** paired with **SMOTE** class balancing.
-2. **Microservice Deployment:** Serve predictions in real time via a high-performance **FastAPI** REST backend.
-3. **Decoupled User Interfaces:** Provide an analyst-facing **Streamlit** client for single-transaction screening and batch CSV evaluations, plus a dedicated **Streamlit Monitoring Dashboard**.
-4. **Containerization:** Package the prediction microservice into a reproducible **Docker** container (`fraud-detection-api`).
-5. **Experiment Tracking:** Log model architectures, parameters, metrics, and serialized artifacts using **MLflow**.
-6. **Production Governance & Monitoring:** Continuously log inference requests into SQLite, run statistical drift detection (**Kolmogorov-Smirnov test**), enforce promotion gates in an automated **retraining pipeline**, and provide audit trail traceability.
+1. **Model Optimization:** Outperform a linear baseline by capturing complex non-linear feature interactions using **XGBoost** paired with **SMOTE** class balancing.
+2. **Microservice Deployment:** Serve predictions in real time via a **FastAPI** REST backend.
+3. **Decoupled User Interfaces:** Provide a simplified analyst-facing **Streamlit** API client (`demo/streamlit_app.py`) for single-transaction screening (using transaction `Amount` and `Time`, with `V1`–`V28` defaulted to `0.0`), plus a dedicated **Streamlit Monitoring Dashboard** (`monitoring_dashboard.py`).
+4. **Containerization:** Package the prediction microservice into a reproducible single-stage **Docker** container (`fraud-detection-api`).
+5. **Experiment Tracking:** Log model architectures, parameters, metrics, and model artifacts using **MLflow** experiment tracking.
+6. **Production Governance & Monitoring:** Log inference requests into SQLite, run statistical drift detection (**Kolmogorov-Smirnov test**), define promotion gates in a **retraining policy** (with a prototype `retrain_pipeline.py` script), and document audit trail traceability.
 
 ### System Architecture Diagram
 
@@ -43,7 +43,7 @@ flowchart TD
         B --> C["SMOTE Balancing (Training set only)"]
         C --> D["XGBoost Classifier (100 trees, depth 5)"]
         D --> E["Serialized Artifacts: models/*.pkl"]
-        D --> F["MLflow Registry (mlflow.db & mlruns/)"]
+        D --> F["MLflow Experiment Tracking (mlflow.db & mlruns/)"]
     end
 
     subgraph Containerized Microservice (Docker)
@@ -61,8 +61,8 @@ flowchart TD
 
     subgraph MLOps & Governance
         M --"KS Alert (p < 0.05)"--> N["Retraining Policy (RETRAINING_POLICY.md)"]
-        N --> O["Automated Retrain Pipeline (retrain_pipeline.py)"]
-        O --> P["Staging Promotion Gate (Min AUC 0.75, Recall >= 0.80)"]
+        N --> O["Prototype Retrain Script (retrain_pipeline.py)"]
+        O --> P["Intended Staging Gate (Min AUC 0.75, Recall >= 0.80 — prototype currently fails gate)"]
     end
 ```
 
@@ -79,7 +79,7 @@ flowchart TD
 | **API Backend** | FastAPI 0.162.0, Uvicorn 0.54.0 | Asynchronous RESTful prediction microservice |
 | **Data Validation** | Pydantic 2.14.2, pydantic-settings 2.16.2 | Request payload validation and environment configuration |
 | **Frontend Clients** | Streamlit 1.66.0, Requests 2.34.2 | Interactive analyst GUI and operational monitoring dashboard |
-| **Experiment Tracking** | MLflow 2.24.0 | Metric, parameter, and artifact registry |
+| **Experiment Tracking** | MLflow 2.24.0 | Local experiment tracking for parameters, metrics, and logged model artifacts |
 | **Testing** | Pytest 9.2.0, Starlette TestClient, HTTPX | Automated unit and integration testing |
 | **Database & Logging** | SQLite3, Pandas 3.0.3, NumPy 2.4.6 | Inference logging, latency tracking, and query aggregation |
 | **Statistical Drift** | SciPy 1.18.0 (KS Test), Plotly Express 7.1.0 | Distribution shift testing and dashboard visual analytics |
@@ -93,7 +93,7 @@ flowchart TD
 assignments/assignment-6-module-6/
 ├── .dockerignore                            # Excludes data/, logs/, .env, notebooks, caches from Docker context
 ├── .env.example                             # Environment variable template for paths and thresholds
-├── Dockerfile                               # Multi-stage production container definition (FastAPI on port 8000)
+├── Dockerfile                               # Single-stage container definition (FastAPI on port 8000)
 ├── requirements.txt                         # Root Python dependencies for API, ML, and MLOps scripts
 ├── mlflow.db                                # SQLite tracking database storing MLflow runs and evaluation metrics
 ├── api/
@@ -109,16 +109,16 @@ assignments/assignment-6-module-6/
 │   └── DATASET_INSTRUCTIONS.txt             # Kaggle download instructions and placement guidelines
 ├── demo/
 │   ├── requirements.txt                     # Lightweight dependencies for Streamlit frontend (streamlit, requests)
-│   └── streamlit_app.py                     # Module 6 decoupled Streamlit client (communicates via HTTP)
+│   └── streamlit_app.py                     # Module 6 decoupled Streamlit client (Amount & Time inputs; V1-V28 defaulted to 0.0)
 ├── evidence/
 │   ├── 01-streamlit-prediction.png          # Screenshot: Streamlit frontend risk score and analyst decision
 │   ├── 02-api-health.png                    # Screenshot: FastAPI /health JSON response in browser
 │   ├── 03-api-documentation.png             # Screenshot: Interactive Swagger OpenAPI documentation (/docs)
-│   ├── 04-docker-container.png              # Screenshot: Docker desktop container running on port 8000
+│   ├── 04-docker-container.png              # Screenshot: CLI docker ps output for fraud-api on port 8000
 │   ├── 05-api-tests.png                     # Screenshot: Pytest execution showing 4 passed unit tests
 │   └── docker_api_test_predictions.db       # Verification database containing 11 verified live Docker API calls
 ├── logs/
-│   └── predictions.db                       # Active SQLite prediction database (864 simulated records)
+│   └── predictions.db                       # Active SQLite prediction database (864 simulated records + local test logs)
 ├── mlruns/                                  # Local file store for MLflow artifacts and run outputs
 ├── models/
 │   ├── feature_scaler.pkl                   # Fitted StandardScaler binary for Time and Amount
@@ -142,9 +142,9 @@ assignments/assignment-6-module-6/
 ├── monitoring_dashboard.py                  # Streamlit monitoring dashboard visualizer (daily volume & drift)
 ├── MONITORING_POLICY.md                     # Monitoring rules, privacy policies, and alert levels
 ├── README.md                                # Project portfolio and operations manual (this document)
-├── RETRAINING_POLICY.md                     # Hybrid retraining trigger policies and quality gates
-├── retrain_pipeline.py                      # Retraining pipeline script with automated promotion gates
-├── RETROSPECTIVE.md                         # 1-page written capstone retrospective by Naol Melaku Ayana
+├── RETRAINING_POLICY.md                     # Hybrid retraining trigger policy, promotion gates & prototype status
+├── retrain_pipeline.py                      # Prototype retraining script (currently fails quality gate; needs SMOTE/scaling)
+├── RETROSPECTIVE.md                         # 1-page project retrospective (achievements, challenges, lessons, limitations)
 └── simulate_logs.py                         # Generates 15 days of synthetic transaction traffic with injected drift
 ```
 
@@ -169,14 +169,14 @@ assignments/assignment-6-module-6/
 4. **Class Balancing:** SMOTE applied strictly to the training partition to balance fraud cases to a 1:1 ratio.
 
 ### Download & Placement Instructions
-Because the raw CSV is ~150.8 MB, it is excluded from Git and Docker tracking per [.gitignore](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/.gitignore) and [.dockerignore](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/.dockerignore).
+Because the raw CSV is ~150.8 MB, it is excluded from Git and Docker tracking per [.gitignore](../../.gitignore) and [.dockerignore](.dockerignore).
 
 1. Download `creditcard.csv` directly from [Kaggle](https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud).
 2. Place the unzipped file into the `data/` directory:
    ```
    assignments/assignment-6-module-6/data/creditcard.csv
    ```
-3. Verify file presence per [data/DATASET_INSTRUCTIONS.txt](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/data/DATASET_INSTRUCTIONS.txt).
+3. Verify file presence per [data/DATASET_INSTRUCTIONS.txt](data/DATASET_INSTRUCTIONS.txt).
 
 ---
 
@@ -188,7 +188,7 @@ Because the raw CSV is ~150.8 MB, it is excluded from Git and Docker tracking pe
 - **Pre-scaling:** `StandardScaler` fitted on `Time` and `Amount`.
 
 ### Held-Out Evaluation Results (56,746 Test Transactions; 95 True Frauds)
-Evaluated on the independent 20% held-out test fold and tracked in [mlflow.db](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/mlflow.db):
+Evaluated on the independent 20% held-out test fold and tracked via local MLflow experiment runs in [mlflow.db](mlflow.db):
 
 | Evaluation Metric | Baseline (Logistic Regression) | Final Model (XGBoost) | Proposal Target | Outcome Analysis |
 | :--- | :---: | :---: | :---: | :--- |
@@ -201,7 +201,7 @@ Evaluated on the independent 20% held-out test fold and tracked in [mlflow.db](f
 | **False Positive Rate (FPR)** | 2.62% | **0.39%** | < 1.0% | **Sub-1% operational benchmark achieved** |
 | **False Negatives (FN)** | 12 | **15** | Minimize | Only 15 fraud cases missed |
 
-For full details, assumptions, and failure modes, see the comprehensive [model_card.md](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/model_card.md).
+For full details, assumptions, and failure modes, see [model_card.md](model_card.md).
 
 ---
 
@@ -253,17 +253,17 @@ cd assignments/assignment-6-module-6
 streamlit run demo/streamlit_app.py --server.port 8501
 ```
 - Open your browser at `http://localhost:8501`.
-- Enter the transaction amount and elapsed time, or use the preset buttons.
-- Click **"Analyze Transaction"**. The client sends an HTTP POST request to `http://localhost:8000/predict` and displays the estimated probability, classification decision, and risk triage action.
+- Enter the **Transaction Amount ($)** and **Time (Seconds)** in the sidebar (note: the 28 anonymized PCA features `V1`–`V28` are automatically set to `0.0` in this simplified API client; use Swagger UI at `http://localhost:8000/docs` or the preserved Module 5 app `app/app.py` to test full custom PCA vectors).
+- Click **"Analyze Transaction"**. The client sends an HTTP `POST` request to `http://localhost:8000/predict` and displays the uncalibrated risk score, suggested decision (`Fraud` / `Legitimate`), and decision-support notice.
 
 ### 2. Run the Monitoring Dashboard
 ```bash
 streamlit run monitoring_dashboard.py --server.port 8502
 ```
-- Displays total logged requests, average inference latency, daily traffic volume, and shifts in predicted fraud probability over time from `logs/predictions.db`.
+- Displays total logged requests, average inference latency, daily traffic volume, and shifts in predicted fraud risk score over time from `logs/predictions.db`.
 
 ### 3. Preserved Module 5 Monolithic Prototype
-The original prototype developed in Module 5 remains available for comparison:
+The original prototype developed in Module 5 (which loads the model locally and includes quick presets and batch CSV evaluation) remains preserved for comparison:
 ```bash
 streamlit run app/app.py
 ```
@@ -272,7 +272,7 @@ streamlit run app/app.py
 
 ## 9. How to Build & Run the Docker API
 
-The FastAPI service is fully containerized using the production [Dockerfile](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/Dockerfile).
+The FastAPI service is packaged using the single-stage [Dockerfile](Dockerfile).
 
 ### Build the Docker Image
 From the `assignments/assignment-6-module-6` directory:
@@ -326,13 +326,13 @@ The API is documented via interactive OpenAPI schemas. When the API is running, 
 | `GET` | `/health` | Deep health check | None | `{"status": "healthy", "model_path": "...", "scaler_path": "..."}` |
 | `POST` | `/predict` | Real-time transaction inference | JSON with 30 features: `Time`, `V1`–`V28`, `Amount` | `{"fraud_probability": 0.8421, "decision": "Fraud"}` |
 
-For schema definitions and limits, see [API_DOCUMENTATION.md](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/API_DOCUMENTATION.md).
+For schema definitions and limits, see [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 
 ---
 
 ## 11. How to Run the API Tests
 
-The automated test suite in [tests/test_api.py](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/tests/test_api.py) tests the health endpoints, schema validation, successful inference, and HTTP 422 error handling.
+The automated test suite in [tests/test_api.py](tests/test_api.py) tests the health endpoints, schema validation, successful inference, and HTTP 422 error handling.
 
 ### Run Tests Command
 From the assignment directory:
@@ -353,58 +353,55 @@ python -m pytest tests/test_api.py -v
 
 ## 12. Testing Evidence & Artifacts
 
-All operational and testing evidence has been collected in the [evidence/](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/evidence) directory:
+All operational and testing evidence has been collected in the [evidence/](evidence/) directory:
 
-1. **Streamlit Frontend Inference:** [01-streamlit-prediction.png](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/evidence/01-streamlit-prediction.png) — Confirms the decoupled UI communicating with the backend to flag transaction status.
-2. **API Health Endpoint:** [02-api-health.png](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/evidence/02-api-health.png) — Shows the browser JSON response for `/health`.
-3. **Swagger OpenAPI Documentation:** [03-api-documentation.png](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/evidence/03-api-documentation.png) — Shows interactive API endpoint documentation at `/docs`.
-4. **Docker Container Execution:** [04-docker-container.png](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/evidence/04-docker-container.png) — Verifies the container running in Docker Desktop on port 8000.
-5. **Pytest Execution:** [05-api-tests.png](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/evidence/05-api-tests.png) — Terminal screenshot of all 4 unit tests passing.
-6. **Live Docker Inferences Database:** [docker_api_test_predictions.db](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/evidence/docker_api_test_predictions.db) — Extracted SQLite database containing 11 verified live Docker API calls (`is_simulated = 0`, HTTP 200).
+1. **Streamlit Frontend Inference:** [01-streamlit-prediction.png](evidence/01-streamlit-prediction.png) — Confirms the decoupled UI communicating with the backend to score a transaction.
+2. **API Health Endpoint:** [02-api-health.png](evidence/02-api-health.png) — Shows the browser JSON response for `/health`.
+3. **Swagger OpenAPI Documentation:** [03-api-documentation.png](evidence/03-api-documentation.png) — Shows interactive API endpoint documentation at `/docs`.
+4. **Docker Container Execution:** [04-docker-container.png](evidence/04-docker-container.png) — Terminal screenshot of CLI `docker ps` output verifying container `fraud-api` (`fraud-detection-api`) running on port `8000`.
+5. **Pytest Execution:** [05-api-tests.png](evidence/05-api-tests.png) — Terminal screenshot of all 4 unit tests passing.
+6. **Live Docker Inferences Database:** [docker_api_test_predictions.db](evidence/docker_api_test_predictions.db) — Extracted SQLite database containing 11 verified live Docker API calls (`is_simulated = 0`, HTTP 200).
 
 ---
 
 ## 13. Monitoring, Drift Detection, Logging & Retraining
 
 ### Prediction Logging
-Every prediction processed by `POST /predict` is logged automatically into `logs/predictions.db` via [api/logging_db.py](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/api/logging_db.py). Logged fields include `request_id`, `timestamp`, `input_features`, `fraud_prob`, `decision`, `model_version`, `latency_ms`, `status_code`, and `is_simulated`.
+Every prediction processed by `POST /predict` is logged automatically into `logs/predictions.db` via [api/logging_db.py](api/logging_db.py). Logged fields include `request_id`, `timestamp`, `input_features`, `fraud_prob`, `decision`, `model_version`, `latency_ms`, `status_code`, and `is_simulated`.
 
 ### Simulated Production Traffic
-The database contains **864 simulated prediction records** generated by [simulate_logs.py](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/simulate_logs.py) spanning 15 synthetic days. A deliberate probability elevation was injected in the final 6 days to test drift alert mechanisms.
+The database contains **864 simulated prediction records** generated by [simulate_logs.py](simulate_logs.py) spanning 15 synthetic days. A deliberate probability elevation was injected in the final 6 days to test drift alert mechanisms.
 
 ### Drift Detection (Kolmogorov-Smirnov Test)
 Run the automated drift detector:
 ```bash
 python drift_detection.py
 ```
-- **Method:** Splits logged transactions chronologically (70% Reference baseline vs. 30% Current production).
-- **Test:** Two-sample Kolmogorov-Smirnov test on predicted fraud probabilities.
+- **Method:** Splits simulated logged transactions (`is_simulated = 1`) chronologically (70% Reference baseline vs. 30% Current production).
+- **Test:** Two-sample Kolmogorov-Smirnov test on predicted fraud risk scores.
 - **Observed Result:** KS Statistic = **0.2395**, P-value = **0.0000** ($p < 0.05$).
 - **Trigger:** Correctly triggers high-priority operational alert: *"Significant drift detected! The distribution of fraud probabilities has changed."*
-- Full policy: [DRIFT_ANALYSIS.md](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/DRIFT_ANALYSIS.md).
+- Full policy: [DRIFT_ANALYSIS.md](DRIFT_ANALYSIS.md).
 
-### Automated Retraining Pipeline & Promotion Gates
-When drift or performance degradation occurs, execute the retraining pipeline:
-```bash
-python retrain_pipeline.py
-```
-Per [RETRAINING_POLICY.md](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/RETRAINING_POLICY.md), candidate models must pass 3 automated quality gates evaluated on the same validation fold:
+### Retraining Policy & Prototype Pipeline Status
+Per [RETRAINING_POLICY.md](RETRAINING_POLICY.md), the intended retraining workflow defines 3 automated quality gates evaluated on the same validation fold before any candidate model can be promoted to Staging:
 1. **Absolute Floor:** Validation AUC $\ge 0.75$.
 2. **Regression Limit:** Validation AUC may not fall below the current champion by $> 0.02$.
 3. **Critical Class Gate:** Fraud class recall must remain $\ge 0.80$.
 
-Candidate models passing all gates are tagged `APPROVED for Staging` and require explicit human sign-off before production release.
+> [!NOTE]
+> **Prototype Status (`retrain_pipeline.py`):** `retrain_pipeline.py` is a prototype script that currently **fails its quality gate** (`MIN_RECALL = 0.80`). Unlike the original training pipeline in `mlflow_tracking.py` and the notebook, `retrain_pipeline.py` does not yet apply `StandardScaler` (`Time`, `Amount`) or `SMOTE` class balancing, and trains a fresh `LogisticRegression` instead of loading the saved XGBoost champion. Automated retraining requires preprocessing alignment in future work and is not claimed as production-ready.
 
 ---
 
 ## 14. Deployment Approach & Prototype Limitations
 
 ### Deployment Approach
-As documented in [DEPLOYMENT_PLAN.md](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/DEPLOYMENT_PLAN.md), the system is architected for containerized cloud deployment (e.g., Render Web Services, AWS ECS, or GCP Cloud Run). Environment variables (`MODEL_PATH`, `SCALER_PATH`, `THRESHOLD`) decouple configuration from container code.
+As documented in [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md), the system is architected for containerized cloud deployment (e.g., Render Web Services). Environment variables (`MODEL_PATH`, `SCALER_PATH`, `THRESHOLD`) are defined in `.env.example` and `api/config.py` (note: `api/main.py` currently uses `0.5` directly and public cloud deployment to Render has not yet been executed).
 
 ### Prototype Limitations
 1. **Database Persistence:** In this prototype, SQLite is used for lightweight logging. Production deployments should transition to PostgreSQL or TimescaleDB.
-2. **Docker Storage:** The local Docker container does not have a host volume mount configured by default.
+2. **Docker Storage:** The local Docker container does not have a host volume mount configured by default, so container-internal SQLite logs are ephemeral.
 3. **Cold Starts:** On free-tier cloud platforms (e.g., Render), inactive containers spin down after 15 minutes, requiring ~50 seconds to warm up on first request.
 4. **Historical Scope:** Model was trained on European cardholder transactions from 2013; geographic and temporal domain shifts require fine-tuning before deployment in other payment ecosystems.
 
@@ -413,16 +410,16 @@ As documented in [DEPLOYMENT_PLAN.md](file:///c:/Users/HP/Documents/vspro/python
 ## 15. Data Statement & Responsible AI
 
 ### Data Statement Summary
-As formally stated in [DATA_STATEMENT.md](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/DATA_STATEMENT.md):
+As formally stated in [DATA_STATEMENT.md](DATA_STATEMENT.md):
 - The training and evaluation data is historical, anonymized benchmark data from 2013 (ULB / Worldline).
 - Synthetic minority samples generated by SMOTE were restricted entirely to the training set.
 - All 864 monitoring records in `logs/predictions.db` are **simulated records** generated to test drift monitoring; they are **not** real customer transactions.
 
 ### Responsible Use & Governance
-- **Human Oversight:** Any flagged transaction exceeding **$5,000** requires mandatory Senior Analyst approval per [governance_plan.md](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/governance_plan.md).
-- **Explanation on Request:** Customers may request explanations of flagged transactions within 2 business days via feature attribution.
+- **Human Oversight:** Any flagged transaction exceeding **$5,000** requires mandatory Senior Analyst approval per [governance_plan.md](governance_plan.md).
+- **Explanation on Request:** Under the governance policy, customers may request explanations of flagged transactions within 2 business days (automated feature attribution such as SHAP is planned for future implementation).
 - **Privacy Preservation:** No Personally Identifiable Information (PII) such as customer names, card numbers, or CVVs are stored in log files or repositories.
-- **Retrospective:** Key lessons, challenges with data leakage, and architectural decisions are detailed in [RETROSPECTIVE.md](file:///c:/Users/HP/Documents/vspro/python/python-ai-training/assignments/assignment-6-module-6/RETROSPECTIVE.md).
+- **Retrospective:** Key achievements, challenges, lessons learned, limitations, and planned improvements are detailed in [RETROSPECTIVE.md](RETROSPECTIVE.md).
 
 ---
 
