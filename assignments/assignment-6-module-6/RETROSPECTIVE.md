@@ -1,20 +1,27 @@
 # Capstone Retrospective
+**Project:** Credit Card Fraud Detection (Group 16)  
+**Course:** FUSE AI-201 | Module 6: AI Deployment, Monitoring, Support & Maintenance  
 
-**Author:** Naol Melaku Ayana
-**Project:** Credit Card Fraud Detection
+## Achievements
+- **Model Performance:** An XGBoost classifier trained with SMOTE and leak-free `StandardScaler` preprocessing achieved **84.21% fraud recall** (catching 80 of 95 test frauds), **0.7870 PR-AUC**, and **0.9751 ROC-AUC**, cutting false positives from 1,482 (Logistic Regression) to **219** (85.2% reduction).
+- **Decoupled Deployment & Evidence:** Built a containerized FastAPI inference service (`fraud-detection-api` / `fraud-api`), verified 4/4 automated API tests (`pytest`), connected a separate Streamlit API client (`demo/streamlit_app.py`), and logged 11 live Docker API calls (`is_simulated=0`, HTTP 200).
+- **Monitoring & Governance Foundations:** Implemented MLflow experiment tracking (`mlflow.db`), SQLite prediction logging, a monitoring dashboard, KS-test drift detection (flagging simulated drift with `KS = 0.2395`, `p = 0.0000`), and formal data/governance policies.
 
-## What Worked Better Than Expected
-
-The XGBoost model combined with SMOTE performed exceptionally well. Despite the extreme class imbalance (only 0.17% fraud), the model achieved an 84.2% recall rate, meaning it successfully caught 80 out of 95 fraud cases. The Streamlit frontend integrated seamlessly with the FastAPI backend, creating a fully functional decoupled system.
-
-## What Was Harder Than Expected
-
-Handling the data leakage during preprocessing was a major technical challenge. In initial iterations, scaling the `Time` and `Amount` features before the train/test split caused data leakage, leading to artificially high metrics. Learning to fit the scaler only on the training data and transform the test set was a crucial lesson in building robust ML pipelines.
-
-## What I Would Do Differently
-
-If I started again, I would implement the MLflow experiment tracking and Docker containerization from Day 1, rather than waiting until Module 6. Tracking hyperparameters and model versions from the very first baseline model would have made comparing the Logistic Regression and XGBoost models much easier. I would also push harder to deploy the API to a cloud provider like Render to make the app publicly accessible.
+## Challenges
+- **Preventing Data Leakage:** Scaling `Time` and `Amount` before the train/test split initially inflated metrics; isolating `StandardScaler` and SMOTE strictly to the training split was essential for valid evaluation.
+- **Extreme Class Imbalance & Uncalibrated Scores:** With ~0.17% fraud prevalence, SMOTE improves recall but leaves probability outputs uncalibrated, requiring careful decision-support framing.
+- **Environment & Path Consistency:** Relative path assumptions in scripts and missing volume persistence in Docker highlighted the gap between notebook prototypes and production services.
 
 ## Lessons Learned
+- Modeling is only a small fraction of an AI system; reproducible packaging, API validation, logging, drift monitoring, and transparent documentation require equal engineering rigor.
+- Clearly separating real historical data, SMOTE training samples, and simulated monitoring logs prevents misleading operational claims.
 
-Building an AI model is only 20% of the work. The remaining 80% is MLOps: API development, monitoring, drift detection, and governance. A model is useless if it cannot be deployed, monitored, or explained to stakeholders.
+## Limitations
+- Trained on anonymized 2013 European cardholder data (`Time`, `V1`–`V28`, `Amount`), limiting direct generalization to modern or regional payment rails and preventing demographic bias checks.
+- Cloud deployment (Render) was documented rather than executed; local Docker SQLite logs (`logs/predictions.db`) are ephemeral without a host volume mount.
+- `demo/streamlit_app.py` defaults `V1`–`V28` to `0.0`, `api/main.py` hardcodes threshold `0.5` instead of reading `settings.threshold`, `mlflow.db` has no Model Registry models registered, and `retrain_pipeline.py` currently fails its quality gate because it omits scaling and SMOTE.
+
+## Planned Improvements
+- Align `retrain_pipeline.py` with the `StandardScaler` + `SMOTE` pipeline and evaluate against the saved XGBoost champion.
+- Wire `settings.threshold` and `ge=0` bounds into `api/main.py`, add a persistent volume/database for logs, and deploy the container to Render.
+- Register versioned models in MLflow, add PCA presets to `demo/streamlit_app.py`, and expand automated CI tests.
