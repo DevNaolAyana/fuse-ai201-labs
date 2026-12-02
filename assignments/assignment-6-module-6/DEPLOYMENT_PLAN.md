@@ -25,15 +25,15 @@
 ## Cold-Start Management
 
 On Render's free tier, the service sleeps after 15 minutes of inactivity. The first request wakes it up, taking ~50 seconds.
-**Plan:** 5 minutes before a live demo or video presentation, I will send a dummy request to the `/health` endpoint to "wake up" the server, ensuring the live prediction is instant.
+**Plan:** 5 minutes before a live demo or video presentation, the team would send a request to the `/health` endpoint to wake up the server before live predictions.
 
 ## Rollback Plan
 
-1. **Last known good version:** Tag `v1.0` (commit `b09be70`).
-2. **How to redeploy:** In the Render dashboard, select the `v1.0` commit from the deploy history and click "Redeploy".
-3. **Who:** Naol Melaku Ayana (Project Lead).
-4. **User communication:** If the rollback happens during the capstone, I will notify the instructor and group via the Telegram group chat.
+1. **Last known good version:** Use the most recent verified commit on the `main` branch (or create a release tag such as `v1.0` when deploying to cloud).
+2. **How to redeploy:** In the Render dashboard, select the previous verified commit from the deploy history and click "Redeploy".
+3. **Who:** Project Lead / Deployment Owner.
+4. **User communication:** If a rollback is required during a demonstration or pilot, notify the instructor and group via the team communication channel.
 
 ## Statement of Deployment Status
 
-_Note: Due to local storage and account constraints, the Docker container was tested locally using `uvicorn`, but the public cloud deployment to Render was not executed. This document serves as the complete, professional deployment plan._
+_Note: Public cloud deployment to Render was **not executed**. The Docker image (`fraud-detection-api`) and container (`fraud-api`) were built and verified locally on port `8000` (with 11 logged test inferences in `evidence/docker_api_test_predictions.db`), alongside local `uvicorn` and `pytest` verification. This document serves as the cloud deployment plan._
