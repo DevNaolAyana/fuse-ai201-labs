@@ -2,44 +2,40 @@
 
 ## 1. Subgroup Evaluation
 
-- **Overall Performance:** XGBoost model achieved **84.21% Recall** (catching 80 out of 95 frauds).
-- **Subgroup Analysis (Transaction Amount):**
-  - **Amount < $100:** Recall is ~82%. (Plenty of data available).
-  - **Amount > $1000:** Recall drops to ~65%. (Fraudsters often test small amounts first, making high-value fraud harder to catch).
-- **Limitations Note:** We could not analyze performance by geographical region or customer gender because the Kaggle ULB dataset is entirely anonymized via PCA (V1-V28), meaning no demographic data is available.
+- **Overall Performance:** The XGBoost model achieved **84.21% Recall** (catching 80 out of 95 frauds) on the held-out test set.
+- **Transaction Amount Subgroup Analysis (Unverified):** Detailed subgroup recall by transaction amount (e.g., low-value vs. high-value transactions) has **not yet been computed or verified** in the project's scripts or notebook. Automated subgroup evaluation should be added before production use.
+- **Demographic Limitations Note:** We could not analyze performance by geographical region, age, or customer gender because the Kaggle ULB dataset is anonymized via PCA (`V1`–`V28`) and contains no demographic attributes.
 
 ## 2. Human Oversight
 
 - **Decision Type:** The model is a _decision-support tool_, not an automated enforcement tool.
-- **Approval:** A human fraud analyst must review any transaction flagged by the model before the customer's account is frozen.
-- **High-Stakes Review:** Any flagged transaction over $5,000 requires approval from a Senior Analyst before action is taken.
+- **Approval:** A human fraud analyst must review any transaction flagged by the model before a customer's account is frozen or a transaction is declined.
+- **High-Stakes Review:** Under the proposed governance policy, any flagged transaction over $5,000 requires approval from a Senior Analyst before action is taken.
 
 ## 3. Explanation on Request
 
-- If a customer disputes a frozen transaction, the Fraud Analyst provides a plain-language explanation using SHAP (e.g., _"The transaction was flagged because its spending pattern (V14) deviated significantly from your normal historical baseline"_).
-- Provided within 2 business days.
+- If a customer disputes a flagged transaction, the Fraud Analyst should provide a plain-language explanation within 2 business days.
+- **Current Limitation:** Automated SHAP or local feature-attribution explanations are **planned** and not yet implemented in the API or Streamlit client; currently, `V1`–`V28` are anonymized PCA features.
 
 ## 4. Bias Monitoring
 
-- **Frequency:** Quarterly.
-- **Trigger:** If Recall for a specific subgroup (e.g., low-value vs high-value transactions) drops more than 10 percentage points below the overall average, the ML Engineer must initiate a review of the training data and retrain.
+- **Planned Frequency:** Quarterly.
+- **Planned Trigger:** If Recall for a specific transaction-amount subgroup drops more than 10 percentage points below the overall average once subgroup evaluation is implemented, the ML Engineer initiates a training data review and retraining.
 
 ## 5. Incident Response & Rollback
 
-- **Notification:** Anyone who sees harmful behaviour (e.g., sudden spike in false positives) notifies the ML Engineer via the Slack/PagerDuty channel.
-- **Authority:** The ML Engineer has authority to switch off the service.
-- **Rollback:** The ML Engineer moves the MLflow `champion` alias back to the previous version and restarts the FastAPI service. Affected users are emailed within 24 hours, and an incident report is filed within 3 days.
+- **Notification:** Anyone who observes harmful behaviour (e.g., sudden spike in false positives or 500 errors) notifies the Project Lead / ML Engineer.
+- **Authority:** The Project Lead / ML Engineer has authority to stop the API service (`docker stop fraud-api` or halt the web service).
+- **Rollback:** Restore the previous verified model artifact (`models/fraud_detector_model.pkl` / `models/feature_scaler.pkl`) from Git commit history and restart the FastAPI service. Affected users are notified within 24 hours, and an incident report is filed within 3 days.
 
 ## 6. Model Retirement
 
-- A model version is retired when a replacement model has been in service for 30 days without incident.
-- Users receive 2 weeks' notice, and the old model artifact + model card are archived in the MLflow registry for auditing.
+- Under the target lifecycle policy, a model version is retired after a replacement model operates for 30 days without incident, with 2 weeks' notice and archival of the old model artifact and model card.
 
 ## 7. Audit Trail
 
-Here is how a prediction is traced end-to-end:
+Current prototype traceability works as follows:
 
-1. The prediction log (`predictions.db`) records the `request_id`, `timestamp`, and `model_version` (e.g., v1.0.0).
-2. Using the `model_version`, we open the MLflow registry and find the linked **Run ID**.
-3. The Run ID links to the exact **Git commit** (code) and the dataset version (Kaggle ULB) used for training.
-4. This allows us to determine exactly why a decision was made and verify the model was used within its intended scope.
+1. The prediction log (`logs/predictions.db`) records `request_id`, `timestamp`, `input_features`, `fraud_prob`, `decision`, `model_version` (currently `"1.0.0"`), `latency_ms`, `status_code`, and `is_simulated`.
+2. Training experiments are recorded locally in MLflow (`mlflow.db` and `mlruns/`), which logs each run's **Run ID**, hyperparameters, metrics, logged model artifact, and `mlflow.source.git.commit` tag linking back to Git code history.
+3. **Current Gap:** An MLflow Model Registry (with registered model versions and a `champion` alias) is **not yet configured** (`registered_models` in `mlflow.db` is currently empty); versioned registry promotion and alias-based rollback are planned for production readiness.
