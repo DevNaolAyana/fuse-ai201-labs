@@ -30,7 +30,7 @@ This project delivers an end-to-end machine learning prototype engineered for **
 1. **Model Optimization:** Outperform a linear baseline by capturing complex non-linear feature interactions using **XGBoost** paired with **SMOTE** class balancing.
 2. **Microservice Deployment:** Serve predictions in real time via a **FastAPI** REST backend.
 3. **Decoupled User Interfaces:** Provide a simplified analyst-facing **Streamlit** API client (`demo/streamlit_app.py`) for single-transaction screening (using transaction `Amount` and `Time`, with `V1`–`V28` defaulted to `0.0`), plus a dedicated **Streamlit Monitoring Dashboard** (`monitoring_dashboard.py`).
-4. **Containerization:** Package the prediction microservice into a reproducible single-stage **Docker** container (`fraud-detection-api`).
+4. **Containerization:** Package the prediction microservice into a single-stage CPU-only **Docker** container (`fraud-detection-api:module6-final`, `python:3.13-slim`, `xgboost-cpu==3.4.1`).
 5. **Experiment Tracking:** Log model architectures, parameters, metrics, and model artifacts using **MLflow** experiment tracking.
 6. **Production Governance & Monitoring:** Log inference requests into SQLite, run statistical drift detection (**Kolmogorov-Smirnov test**), define promotion gates in a **retraining policy** (with a prototype `retrain_pipeline.py` script), and document audit trail traceability.
 
@@ -72,8 +72,8 @@ flowchart TD
 
 | Category | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Language & Runtime** | Python 3.11 / 3.13 | Core development environment |
-| **Model Framework** | XGBoost 3.4.1 | Extreme Gradient Boosted decision tree classifier |
+| **Language & Runtime** | Python 3.13 (3.13.5 local / 3.13.18 Docker) | Core development and container runtime environment |
+| **Model Framework** | XGBoost 3.4.1 (`xgboost-cpu==3.4.1` in Docker) | Extreme Gradient Boosted decision tree classifier |
 | **ML & Preprocessing** | scikit-learn 1.9.0, imbalanced-learn 0.14.2 | `StandardScaler`, train/test splitting, SMOTE oversampling |
 | **Serialization** | Joblib 1.5.3 | Serialized model and scaler binary artifact persistence |
 | **API Backend** | FastAPI 0.162.0, Uvicorn 0.54.0 | Asynchronous RESTful prediction microservice |
@@ -93,8 +93,8 @@ flowchart TD
 assignments/assignment-6-module-6/
 ├── .dockerignore                            # Excludes data/, logs/, .env, notebooks, caches from Docker context
 ├── .env.example                             # Environment variable template for paths and thresholds
-├── Dockerfile                               # Single-stage container definition (FastAPI on port 8000)
-├── requirements.txt                         # Root Python dependencies for API, ML, and MLOps scripts
+├── Dockerfile                               # Single-stage CPU-only API container (python:3.13-slim, xgboost-cpu==3.4.1)
+├── requirements.txt                         # Full Python dependencies for local dev, training, notebooks, monitoring, Streamlit & tests
 ├── mlflow.db                                # SQLite tracking database storing MLflow runs and evaluation metrics
 ├── api/
 │   ├── __init__.py
@@ -115,7 +115,11 @@ assignments/assignment-6-module-6/
 │   ├── 02-api-health.png                    # Screenshot: FastAPI /health JSON response in browser
 │   ├── 03-api-documentation.png             # Screenshot: Interactive Swagger OpenAPI documentation (/docs)
 │   ├── 04-docker-container.png              # Screenshot: CLI docker ps output for fraud-api on port 8000
-│   ├── 05-api-tests.png                     # Screenshot: Pytest execution showing 4 passed unit tests
+│   ├── 05-api-tests.png                     # Screenshot: Pytest execution showing baseline 4 passed unit tests
+│   ├── 06-monitoring-dashboard.png          # Screenshot: Monitoring dashboard (864 simulated + 3 real local test records)
+│   ├── 07-drift-detection.png               # Screenshot: Drift detection CLI output (KS 0.2395, p = 0.0000)
+│   ├── 08-mlflow-experiments.png            # Screenshot: MLflow UI showing both logged experiment runs and metrics
+│   ├── 09-docker-final-verification.png     # Screenshot: Swagger UI & live /health (200) on fraud-detection-api:module6-final (port 8001)
 │   └── docker_api_test_predictions.db       # Verification database with 11 real Docker API test records (is_simulated = 0)
 ├── logs/
 │   └── predictions.db                       # SQLite DB with 864 simulated monitoring records (is_simulated = 1) and 3 real local test API records (is_simulated = 0)
@@ -127,7 +131,7 @@ assignments/assignment-6-module-6/
 ├── supporting_files/
 │   └── FINAL_SUBMISSION_CHECKLIST.txt       # Project checklist and verification status
 ├── tests/
-│   └── test_api.py                          # Automated test suite (health, valid prediction, bad inputs)
+│   └── test_api.py                          # Automated test suite (8 tests: validation, threshold, paths, health)
 ├── API_DOCUMENTATION.md                     # REST API schemas, data dictionaries, and boundary definitions
 ├── DATA_STATEMENT.md                        # Formal statement on historical data vs. simulated drift records
 ├── DEPLOYMENT_PLAN.md                       # Render cloud deployment, cold-start mitigation, and rollback strategy
@@ -239,7 +243,7 @@ uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 > [!NOTE]
-> **Working Directory Pathing:** Ensure your working directory is `assignments/assignment-6-module-6` before starting `uvicorn` so that relative artifact paths (`models/fraud_detector_model.pkl`) resolve seamlessly.
+> **Working Directory & Path Resolution:** `api/main.py` resolves `MODEL_PATH` and `SCALER_PATH` dynamically relative to the assignment root (`BASE_DIR`), so model and scaler artifacts load correctly whether launched from `assignments/assignment-6-module-6`, the repository root, or the Docker working directory (`/app`). Launching from `assignments/assignment-6-module-6` is still recommended so `.env` and `logs/predictions.db` resolve inside the assignment folder.
 
 ---
 
@@ -260,7 +264,8 @@ streamlit run demo/streamlit_app.py --server.port 8501
 ```bash
 streamlit run monitoring_dashboard.py --server.port 8502
 ```
-- Displays total logged requests, average inference latency, daily traffic volume, and shifts in predicted fraud risk score over time from `logs/predictions.db`.
+- Reads `logs/predictions.db` (currently **867 total records**: **864 simulated monitoring records** with `is_simulated = 1` and **3 real local API test records** with `is_simulated = 0`, displayed with a simulated-data warning banner so the logs are not mistaken for live production traffic).
+- Displays total logged requests, average inference latency (`35.6 ms`), flagged rate (`21.2%`), average risk score (`0.37`), daily volume, and predicted score trends over time.
 
 ### 3. Preserved Module 5 Monolithic Prototype
 The original prototype developed in Module 5 (which loads the model locally and includes quick presets and batch CSV evaluation) remains preserved for comparison:
@@ -272,18 +277,25 @@ streamlit run app/app.py
 
 ## 9. How to Build & Run the Docker API
 
-The FastAPI service is packaged using the single-stage [Dockerfile](Dockerfile).
+The FastAPI service is packaged using the optimized single-stage CPU-only [Dockerfile](Dockerfile).
 
-### Build the Docker Image
+### CPU-Only Container Configuration
+- **Base Image:** `python:3.13-slim` (matching the local Python 3.13 environment and required by `xgboost-cpu==3.4.1`).
+- **System Dependency:** `libgomp1` (OpenMP runtime for XGBoost).
+- **Minimal API Runtime Dependencies:** `fastapi`, `uvicorn`, `pydantic`, `pydantic-settings==2.16.2`, `joblib`, `numpy`, `pandas`, `scikit-learn==1.9.0`, and `xgboost-cpu==3.4.1`—avoiding the 336.6 MB `nvidia_nccl_cu12` CUDA wheel and shrinking the image from **3.36 GB** (`fraud-detection-api:latest`) to **699 MB** (`fraud-detection-api:module6-final`).
+- **Local `requirements.txt` Preserved:** The full [requirements.txt](requirements.txt) remains completely unchanged for local development, model training, notebooks, Streamlit apps, monitoring, and `pytest`.
+
+### Build & Run the Docker Image
 From the `assignments/assignment-6-module-6` directory:
 ```bash
-docker build -t fraud-detection-api .
+# Build final CPU-only image
+docker build -t fraud-detection-api:module6-final .
+
+# Run container (example on port 8000, or 8001:8000 for isolated verification)
+docker run -d --name fraud-api -p 8000:8000 fraud-detection-api:module6-final
 ```
 
-### Run the Container
-```bash
-docker run -d --name fraud-api -p 8000:8000 fraud-detection-api
-```
+*(Note: The original baseline image `fraud-detection-api:latest` and container `fraud-api` from initial Module 6 testing remain preserved.)*
 
 ### Verify Container Health
 ```bash
@@ -297,6 +309,15 @@ Expected response:
   "scaler_path": "models/feature_scaler.pkl"
 }
 ```
+
+### Verified Final Docker Build & Endpoint Results (`fraud-detection-api:module6-final`)
+Tested against isolated container `fraud-api-final-check` (`localhost:8001->8000`) and a temporary threshold container (`localhost:8002->8000`, `-e THRESHOLD=0.9999`):
+- **Image Build (`fraud-detection-api:module6-final`):** Succeeded (`699 MB` disk usage / `159 MB` content size).
+- **`GET /health`:** HTTP `200` (`status: "healthy"`, `model_path` & `scaler_path` resolved).
+- **`GET /docs`:** HTTP `200` (Swagger UI accessible).
+- **Valid `POST /predict` (`GOOD_PAYLOAD`, default threshold `0.5`):** HTTP `200` (`{"fraud_probability": 0.9981, "decision": "Fraud"}`).
+- **Negative `Time` (`-1.0`) & Negative `Amount` (`-10.5`):** Both rejected with HTTP `422`.
+- **Configurable Threshold Test (`THRESHOLD=0.9999`):** Passed — `POST /predict` returned HTTP `200` with `{"fraud_probability": 0.9981, "decision": "Legitimate"}`.
 
 ### View Container Logs
 ```bash
@@ -324,7 +345,7 @@ The API is documented via interactive OpenAPI schemas. When the API is running, 
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/` | Root service health check | None | `{"service": "...", "status": "online", "model_loaded": true, "scaler_loaded": true}` |
 | `GET` | `/health` | Deep health check | None | `{"status": "healthy", "model_path": "...", "scaler_path": "..."}` |
-| `POST` | `/predict` | Real-time transaction inference | JSON with 30 features: `Time`, `V1`–`V28`, `Amount` | `{"fraud_probability": 0.8421, "decision": "Fraud"}` |
+| `POST` | `/predict` | Real-time transaction inference (enforces `Time >= 0`, `Amount >= 0`, and configurable `settings.threshold`, default `0.5`) | JSON with 30 features: `Time`, `V1`–`V28`, `Amount` | `{"fraud_probability": 0.8421, "decision": "Fraud"}` |
 
 For schema definitions and limits, see [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
 
@@ -332,7 +353,7 @@ For schema definitions and limits, see [API_DOCUMENTATION.md](API_DOCUMENTATION.
 
 ## 11. How to Run the API Tests
 
-The automated test suite in [tests/test_api.py](tests/test_api.py) tests the health endpoints, schema validation, successful inference, and HTTP 422 error handling.
+The automated test suite in [tests/test_api.py](tests/test_api.py) validates health endpoints, schema validation (including non-negative `Time` and `Amount`), configurable `settings.threshold` decisions, artifact path resolution, and HTTP 422 error handling. Test logs are isolated to a temporary SQLite path via `LOG_DB_PATH` so existing monitoring and evidence databases are not modified.
 
 ### Run Tests Command
 From the assignment directory:
@@ -341,12 +362,16 @@ python -m pytest tests/test_api.py -v
 ```
 
 ### Test Results Summary
-- **Tests Executed:** 4 unit tests
+- **Tests Executed:** 8 unit tests
   - `test_health`: Verifies HTTP 200 and healthy status.
   - `test_valid_prediction`: Verifies valid payload inference, JSON structure, and score range $[0, 1]$.
   - `test_missing_field`: Verifies HTTP 422 Unprocessable Entity when required features are omitted.
   - `test_invalid_type`: Verifies HTTP 422 when non-numeric types are provided.
-- **Outcome:** **4 passed in 10.39s** (Exit code `0`).
+  - `test_negative_time`: Verifies HTTP 422 rejection when `Time < 0`.
+  - `test_negative_amount`: Verifies HTTP 422 rejection when `Amount < 0`.
+  - `test_configured_threshold`: Verifies predictions dynamically follow `settings.threshold` (both high and low thresholds).
+  - `test_artifact_path_resolution`: Verifies model and scaler paths resolve cleanly from another working directory (such as the repository root).
+- **Outcome:** **8 passed in 13.19s** (Exit code `0`).
 - **Warnings:** 4 non-blocking deprecation warnings (`StarletteDeprecationWarning` for httpx testclient, class-based `Config` in Pydantic, and FastAPI `@app.on_event`).
 
 ---
@@ -359,8 +384,12 @@ All operational and testing evidence has been collected in the [evidence/](evide
 2. **API Health Endpoint:** [02-api-health.png](evidence/02-api-health.png) — Shows the browser JSON response for `/health`.
 3. **Swagger OpenAPI Documentation:** [03-api-documentation.png](evidence/03-api-documentation.png) — Shows interactive API endpoint documentation at `/docs`.
 4. **Docker Container Execution:** [04-docker-container.png](evidence/04-docker-container.png) — Terminal screenshot of CLI `docker ps` output verifying container `fraud-api` (`fraud-detection-api`) running on port `8000`.
-5. **Pytest Execution:** [05-api-tests.png](evidence/05-api-tests.png) — Terminal screenshot of all 4 unit tests passing.
-6. **Live Docker Inferences Database:** [docker_api_test_predictions.db](evidence/docker_api_test_predictions.db) — Extracted SQLite database containing 11 verified live Docker API calls (`is_simulated = 0`, HTTP 200).
+5. **Pytest Execution (Baseline Capture):** [05-api-tests.png](evidence/05-api-tests.png) — Terminal screenshot of the baseline 4-test `pytest` run prior to expanding the suite to 8 passing tests.
+6. **Live Docker Inferences Database:** [docker_api_test_predictions.db](evidence/docker_api_test_predictions.db) — Extracted SQLite database containing 11 real Docker API test records (`is_simulated = 0`, HTTP 200).
+7. **Monitoring Dashboard:** [06-monitoring-dashboard.png](evidence/06-monitoring-dashboard.png) — Live Streamlit dashboard (`monitoring_dashboard.py`) showing 867 logged requests (**864 simulated** + **3 real local API test** records), `35.6 ms` average latency, `21.2%` flagged rate, `0.37` average risk score, daily charts, and the simulated-data warning banner.
+8. **Drift Detection Output:** [07-drift-detection.png](evidence/07-drift-detection.png) — Terminal screenshot of `python drift_detection.py` showing `Reference size: 604 rows`, `Current size: 260 rows`, `KS Statistic: 0.2395`, `P-value: 0.0000`, and the drift alert.
+9. **MLflow Experiment Tracking:** [08-mlflow-experiments.png](evidence/08-mlflow-experiments.png) — MLflow UI (`Fraud Detection Experiments`) displaying both logged runs (`Logistic_Regression_Baseline` and `XGBoost_Classifier_Improved`) with `f1_score`, `pr_auc`, `precision`, `recall`, and `roc_auc`.
+10. **Final CPU-Only Docker API Verification:** [09-docker-final-verification.png](evidence/09-docker-final-verification.png) — Swagger UI (`http://localhost:8001/docs`) running on `fraud-detection-api:module6-final` (`fraud-api-final-check`), showing all endpoints and a live HTTP `200` `/health` response.
 
 ---
 
@@ -380,9 +409,9 @@ Run the automated drift detector:
 ```bash
 python drift_detection.py
 ```
-- **Method:** Splits simulated logged transactions (`is_simulated = 1`) chronologically (70% Reference baseline vs. 30% Current production).
+- **Method:** Splits simulated logged transactions (`is_simulated = 1`) chronologically into **Reference: 604 rows** (older 70% baseline) and **Current: 260 rows** (recent 30%).
 - **Test:** Two-sample Kolmogorov-Smirnov test on predicted fraud risk scores.
-- **Observed Result:** KS Statistic = **0.2395**, P-value = **0.0000** ($p < 0.05$).
+- **Observed Result:** KS Statistic = **0.2395**, P-value $\approx$ **0.0000** ($p < 0.05$).
 - **Trigger:** Correctly triggers high-priority operational alert: *"Significant drift detected! The distribution of fraud probabilities has changed."*
 - Full policy: [DRIFT_ANALYSIS.md](DRIFT_ANALYSIS.md).
 
@@ -400,7 +429,7 @@ Per [RETRAINING_POLICY.md](RETRAINING_POLICY.md), the intended retraining workfl
 ## 14. Deployment Approach & Prototype Limitations
 
 ### Deployment Approach
-As documented in [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md), the system is architected for containerized cloud deployment (e.g., Render Web Services). Environment variables (`MODEL_PATH`, `SCALER_PATH`, `THRESHOLD`) are defined in `.env.example` and `api/config.py` (note: `api/main.py` currently uses `0.5` directly and public cloud deployment to Render has not yet been executed).
+As documented in [DEPLOYMENT_PLAN.md](DEPLOYMENT_PLAN.md), the system is architected for containerized cloud deployment (e.g., Render Web Services). Environment variables (`MODEL_PATH`, `SCALER_PATH`, `THRESHOLD`) are defined in `.env.example`, loaded by `api/config.py`, and applied by `api/main.py` (public cloud deployment to Render has not yet been executed).
 
 ### Prototype Limitations
 1. **Database Persistence:** In this prototype, SQLite is used for lightweight logging. Production deployments should transition to PostgreSQL or TimescaleDB.
@@ -429,24 +458,28 @@ As formally stated in [DATA_STATEMENT.md](DATA_STATEMENT.md):
 ## 16. Group Members & Contributions
 
 ### Verified Module 5 Project Contributions
-Documented in the official project report:
+Documented in the official Module 5 project report (`Group16_Fraud_Detection_Project_Report.docx`):
 
-- **Naol Melaku Ayana:** Implementation Notebook, Streamlit Web Application, README documentation, Capstone Retrospective, Git commits.
+- **Naol Melaku Ayana:** Implementation Notebook, Streamlit Web Application, README documentation.
 - **Naod Mekonnen:** Model Training, Evaluation, and Metric Analysis.
 - **Jerusalem Mulat Mekonnen:** Project Report Drafting, Data Preparation.
 - **Mahteme Girma Mengistu (Mati):** Prototype Testing, Input Validation.
 - **Habtamu Miessalie Melaku:** Prototype Testing, Edge Case Verification.
 
-### Proposed Module 6 Responsibilities
-*(The following table presents the proposed distribution of responsibilities across the group for Module 6 deployment, monitoring, testing, and governance deliverables for team alignment and portfolio presentation).*
+### Module 6 Contributions & Verification Status
+- **Verified in Repository Evidence:** Git commit history (`DevNaolAyana`) and deployment/retrospective records verify **Naol Melaku Ayana**'s work across the Module 6 codebase (`api/`, `demo/streamlit_app.py`, monitoring/drift/MLflow scripts), `Dockerfile`, documentation, and verification evidence.
+- **Pending Team Confirmation:** Specific completed Module 6 contributions for **Naod Mekonnen**, **Jerusalem Mulat Mekonnen**, **Mahteme Girma Mengistu (Mati)**, and **Habtamu Miessalie Melaku** are **not yet independently verified** in repository logs and remain **proposed / pending confirmation** below.
 
-| Member | Module 6 Role | Responsibilities |
-| :--- | :--- | :--- |
-| **Naol Melaku Ayana** | Project Lead & Deployment Engineer | FastAPI backend, Docker setup, API integration, deployment demonstration, retrospective coordination. |
-| **Naod Mekonnen** | Model & Evaluation Engineer | XGBoost model, training process, experiment tracking, model metrics and evaluation. |
-| **Jerusalem Mulat Mekonnen** | Data & Documentation Lead | Dataset preparation, data statement, data limitations, project documentation and responsible-use considerations. |
-| **Mahteme Girma Mengistu (Mati)** | API Testing & Validation Lead | API test cases, input validation, error handling, test results and testing evidence. |
-| **Habtamu Miessalie Melaku** | Monitoring & Maintenance Lead | Prediction logging, monitoring dashboard, drift detection, retraining policy and maintenance planning. |
+### Proposed Module 6 Responsibilities (Pending Confirmation)
+*(The table below shows the proposed responsibility allocation across all five Group 16 members for final alignment and capstone presentation; unconfirmed roles are explicitly marked as proposed/pending confirmation rather than verified achievements).*
+
+| Member | Proposed Module 6 Role | Proposed Responsibilities | Verification Status |
+| :--- | :--- | :--- | :--- |
+| **Naol Melaku Ayana** | Project Lead & Deployment Engineer | FastAPI backend, Docker setup, API integration, deployment demonstration, retrospective coordination. | Verified in repo (`DevNaolAyana` commits & evidence) |
+| **Naod Mekonnen** | Model & Evaluation Engineer | XGBoost model, training process, experiment tracking, model metrics and evaluation. | Proposed — pending confirmation |
+| **Jerusalem Mulat Mekonnen** | Data & Documentation Lead | Dataset preparation, data statement, data limitations, project documentation and responsible-use considerations. | Proposed — pending confirmation |
+| **Mahteme Girma Mengistu (Mati)** | API Testing & Validation Lead | API test cases, input validation, error handling, test results and testing evidence. | Proposed — pending confirmation |
+| **Habtamu Miessalie Melaku** | Monitoring & Maintenance Lead | Prediction logging, monitoring dashboard, drift detection, retraining policy and maintenance planning. | Proposed — pending confirmation |
 
 ---
 
