@@ -455,7 +455,7 @@ As formally stated in [DATA_STATEMENT.md](DATA_STATEMENT.md):
 
 ---
 
-## 16. Group Members & Contributions
+## 16. Group 16 — Members, Contributions & Assigned Roles
 
 ### Verified Module 5 Project Contributions
 Documented in the official Module 5 project report (`Group16_Fraud_Detection_Project_Report.docx`):
@@ -466,20 +466,19 @@ Documented in the official Module 5 project report (`Group16_Fraud_Detection_Pro
 - **Mahteme Girma Mengistu (Mati):** Prototype Testing, Input Validation.
 - **Habtamu Miessalie Melaku:** Prototype Testing, Edge Case Verification.
 
-### Module 6 Contributions & Verification Status
-- **Verified in Repository Evidence:** Git commit history (`DevNaolAyana`) and deployment/retrospective records verify **Naol Melaku Ayana**'s work across the Module 6 codebase (`api/`, `demo/streamlit_app.py`, monitoring/drift/MLflow scripts), `Dockerfile`, documentation, and verification evidence.
-- **Pending Team Confirmation:** Specific completed Module 6 contributions for **Naod Mekonnen**, **Jerusalem Mulat Mekonnen**, **Mahteme Girma Mengistu (Mati)**, and **Habtamu Miessalie Melaku** are **not yet independently verified** in repository logs and remain **proposed / pending confirmation** below.
+### Module 6 Repository Verification Status
+- **Verified Repository Authorship:** Git commit history (`DevNaolAyana`) and deployment/retrospective records verify **Naol Melaku Ayana**'s contributions across the Module 6 codebase (`api/`, `demo/streamlit_app.py`, monitoring/drift/MLflow scripts), `Dockerfile`, documentation, and verification evidence.
+- **Distinction Between Verified Evidence & Assigned Roles:** Independent Module 6 Git commit history or repository verification logs for the other four members are not available in this repository; therefore, the table below presents the **assigned Module 6 project responsibilities** for Group 16 rather than claiming that every assigned item is an independently verified completed commit.
 
-### Proposed Module 6 Responsibilities (Pending Confirmation)
-*(The table below shows the proposed responsibility allocation across all five Group 16 members for final alignment and capstone presentation; unconfirmed roles are explicitly marked as proposed/pending confirmation rather than verified achievements).*
+### Assigned Module 6 Responsibilities
 
-| Member | Proposed Module 6 Role | Proposed Responsibilities | Verification Status |
-| :--- | :--- | :--- | :--- |
-| **Naol Melaku Ayana** | Project Lead & Deployment Engineer | FastAPI backend, Docker setup, API integration, deployment demonstration, retrospective coordination. | Verified in repo (`DevNaolAyana` commits & evidence) |
-| **Naod Mekonnen** | Model & Evaluation Engineer | XGBoost model, training process, experiment tracking, model metrics and evaluation. | Proposed — pending confirmation |
-| **Jerusalem Mulat Mekonnen** | Data & Documentation Lead | Dataset preparation, data statement, data limitations, project documentation and responsible-use considerations. | Proposed — pending confirmation |
-| **Mahteme Girma Mengistu (Mati)** | API Testing & Validation Lead | API test cases, input validation, error handling, test results and testing evidence. | Proposed — pending confirmation |
-| **Habtamu Miessalie Melaku** | Monitoring & Maintenance Lead | Prediction logging, monitoring dashboard, drift detection, retraining policy and maintenance planning. | Proposed — pending confirmation |
+| Member | Assigned Module 6 Role | Responsibilities |
+| :--- | :--- | :--- |
+| **Naol Melaku Ayana** | Project Lead & Deployment Engineer | Project coordination, FastAPI backend, Docker deployment, API integration, final documentation coordination and presentation. |
+| **Naod Mekonnen** | Model & Evaluation Engineer | XGBoost model development, training pipeline, MLflow experiments, performance metrics and model evaluation. |
+| **Jerusalem Mulat Mekonnen** | Data & Documentation Lead | Data preparation, data statement, project documentation, responsible AI and governance documentation. |
+| **Mahteme Girma Mengistu (Mati)** | API Testing & Validation Engineer | API testing, input validation, test cases, error handling and endpoint verification. |
+| **Habtamu Miessalie Melaku** | Monitoring & Maintenance Engineer | Prediction logging, monitoring dashboard, drift detection, model maintenance and retraining policy. |
 
 ---
 
