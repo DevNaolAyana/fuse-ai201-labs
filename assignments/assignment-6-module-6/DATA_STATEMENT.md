@@ -12,6 +12,7 @@ It explicitly distinguishes between:
 1. **Original Historical Benchmark Data** (used for model training and offline test evaluation).
 2. **SMOTE-Generated Synthetic Training Data** (used strictly for training-time class balancing).
 3. **Simulated Production Monitoring Logs** (used strictly for demonstrating monitoring, drift detection, and alerting workflows).
+4. **Real API Verification Test Records** (generated solely during local and Docker API testing—not live production customer traffic).
 
 ---
 
@@ -45,15 +46,18 @@ It explicitly distinguishes between:
 
 ---
 
-## 5. Simulated Monitoring and Drift Logs
+## 5. Simulated Monitoring Logs & Real API Test Records
 
-- **Monitoring Database:** The production monitoring SQLite database (`logs/predictions.db`) contains **864 simulated prediction records** generated via `simulate_logs.py`.
-- **Not Real Customer Data:** These monitoring records are **entirely synthetic simulations**, not real customer transactions or live banking traffic. They are explicitly tagged in the database schema with `is_simulated = 1`.
-- **Purpose of Simulation:** The simulated logs represent a 15-day timeline of incoming API transactions (spanning October 19, 2026 to November 2, 2026) to test and validate:
+- **Monitoring Database (`logs/predictions.db`):** Currently contains **867 total records**:
+  - **864 simulated monitoring records** (`is_simulated = 1`), generated synthetically via `simulate_logs.py`.
+  - **3 real local API test records** (`is_simulated = 0`, HTTP 200), logged during local API verification testing.
+- **Docker Verification Database (`evidence/docker_api_test_predictions.db`):** Separately stores **11 real Docker API test records** (`is_simulated = 0`, HTTP 200) captured during containerized API verification.
+- **Not Production Customer Data:** Neither the 864 simulated records nor the local/Docker API test records (3 and 11 records) represent live banking or production customer traffic. The simulated logs are synthetic simulations explicitly tagged `is_simulated = 1`, while the `is_simulated = 0` records were created strictly during controlled verification tests.
+- **Purpose of Simulation:** The 864 simulated logs represent a 15-day timeline of synthetic API traffic (spanning October 19, 2026 to November 2, 2026) to test and validate:
   1. The SQLite logging database integration in `api/logging_db.py`.
   2. The interactive Streamlit monitoring dashboard in `monitoring_dashboard.py`.
-  3. Automated statistical drift detection in `drift_detection.py`.
-- **Deliberate Drift Injection:** Prediction drift was **deliberately introduced** in the simulated data: transactions generated during the final 6 days of the 15-day window had an artificial probability elevation (+0.15 on average) injected into their risk distribution. This was done intentionally to test whether the two-sample Kolmogorov-Smirnov (KS) test in `drift_detection.py` would successfully detect distributional shifts and trigger the automated drift alert (KS statistic: 0.2395, p-value: 0.0000).
+  3. Automated statistical drift detection in `drift_detection.py` (which filters `WHERE is_simulated = 1`).
+- **Deliberate Drift Injection:** Prediction drift was **deliberately introduced** in the simulated data: transactions generated during the final 6 days of the 15-day window had an artificial probability elevation (+0.15 on average) injected into their risk distribution. This was done intentionally to test whether the two-sample Kolmogorov-Smirnov (KS) test in `drift_detection.py` would successfully detect distributional shifts and trigger the automated drift alert (Reference: 604 rows, Current: 260 rows, KS statistic: 0.2395, p-value: 0.0000).
 
 ---
 
@@ -63,4 +67,6 @@ It explicitly distinguishes between:
 | :--- | :--- | :--- | :--- | :--- |
 | **Kaggle European Dataset** | ULB / Worldline (Sept 2013) | 284,807 raw (283,726 clean) | Real historical cardholder transactions (anonymized via PCA) | Offline training, baseline validation, and held-out test evaluation |
 | **SMOTE Samples** | Algorithmically synthesized (`imblearn`) | Balanced training partition | Synthetic mathematical feature vectors | Training-time minority class balancing (training set only) |
-| **Monitoring Logs** | `simulate_logs.py` (`logs/predictions.db`) | 864 records | 100% simulated (tagged `is_simulated = 1`) | Operational testing of monitoring dashboard, drift detection, and alerting |
+| **Simulated Monitoring Logs** | `simulate_logs.py` (`logs/predictions.db`) | 864 records | 100% simulated (tagged `is_simulated = 1`) | Operational testing of monitoring dashboard, drift detection, and alerting |
+| **Local API Test Records** | Local API test calls (`logs/predictions.db`) | 3 records | Real API test payloads (tagged `is_simulated = 0`, not production traffic) | Local FastAPI inference & logging verification |
+| **Docker API Test Records** | Docker API test calls (`evidence/docker_api_test_predictions.db`) | 11 records | Real API test payloads (tagged `is_simulated = 0`, not production traffic) | Containerized FastAPI verification evidence |
